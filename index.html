@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>APEX — Beyond Limits</title>
+<title>Aurelion Drive</title>
 
 <style>
 * {
@@ -229,18 +229,18 @@ canvas {
 }
 
 h1 {
-    font-size: clamp(68px, 12vw, 150px);
+    font-size: clamp(46px, 8.2vw, 108px);
     font-weight: 1000;
     font-style: italic;
-    line-height: 0.85;
-    letter-spacing: -7px;
-    margin: 25px 0;
+    line-height: 0.9;
+    letter-spacing: -4px;
+    margin: 22px 0 18px;
 }
 
 .subtitle {
     font-size: 22px;
-    letter-spacing: 8px;
-    font-weight: 300;
+    letter-spacing: 12px;
+    font-weight: 500;
     margin-bottom: 30px;
 }
 
@@ -374,9 +374,9 @@ kbd {
 
 <div id="menu">
     <div class="menu-content">
-        <div class="brand">APEX ISLAND　/　COASTAL RUN</div>
-        <h1>APEX</h1>
-        <div class="subtitle">BEYOND LIMITS</div>
+        <div class="brand">AURELION DRIVE　/　COASTAL RUN</div>
+        <h1>AURELION</h1>
+        <div class="subtitle">DRIVE</div>
 
         <p class="menu-description">Start Free Roam and open Island King to challenge 12 champions. Tap the map or press M for GPS.</p>
         <div class="mode-label">SELECT MODE</div>
@@ -1617,7 +1617,7 @@ function nearestRoad(x,z,only=null){
     }
     return {distance:Math.sqrt(best),segment,t}
 }
-function distanceToRoad(x,z){return island&&island.external(x,z)?island.near(x,z).d:nearestRoad(x,z).distance}
+function distanceToRoad(x,z){if(racingActive)return racingTrackDist(x,z);if(customMap)return customMap.dist(x,z);return island&&island.external(x,z)?island.near(x,z).d:nearestRoad(x,z).distance}
 function addWall(frames,i,side){
     const [x,,z]=pointOn(frames,i,8.31*side),[X,,Z]=pointOn(frames,i+1,8.31*side);
     const dx=X-x,dz=Z-z,len=Math.hypot(dx,dz);
@@ -2522,9 +2522,9 @@ function makeRamp(t) {
 }
 for(const i of launchIndices)makeRamp(stationDistances[i]/pathLength);
 function groundHeight(x,z){
-    if(island&&island.external(x,z))return island.floor(x,z);
     if(customMap)return customMap.groundY(x,z);
     if(racingActive)return .08;
+    if(island&&island.external(x,z))return island.floor(x,z);
     const asphalt=Math.max(pavementY(x,z),runwayHeight(x,z));
     const y=Number.isFinite(asphalt)?asphalt:terrainMeshY(x,z);
     for(const ramp of ramps){
@@ -3358,9 +3358,9 @@ function drive(dt) {
     let sideSpeed=velocity.dot(right);
     currentSlipAngle=Math.atan2(sideSpeed,Math.max(2,Math.abs(forwardSpeed)));
 
-    const onRoad=island&&island.external(car.position.x,car.position.z)?island.onRoad(car.position):customMap?customMap.dist(car.position.x,car.position.z)<customMap.halfW+1.2:(racingActive?racingTrackDist(car.position.x,car.position.z)<12.2:(distanceToRoad(
+    const onRoad=customMap?customMap.dist(car.position.x,car.position.z)<customMap.halfW+1.2:(racingActive?racingTrackDist(car.position.x,car.position.z)<12.2:(island&&island.external(car.position.x,car.position.z)?island.onRoad(car.position):(distanceToRoad(
         car.position.x,car.position.z
-    )<8.5||Number.isFinite(pavementY(car.position.x,car.position.z))||Number.isFinite(runwayHeight(car.position.x,car.position.z))));
+    )<8.5||Number.isFinite(pavementY(car.position.x,car.position.z))||Number.isFinite(runwayHeight(car.position.x,car.position.z)))));
 
     // Mild realistic power drop under heavy damage (never locks the car or spawns blinding fog).
     const dmg=100-healthPercent();
@@ -3392,7 +3392,7 @@ function drive(dt) {
             surfDrag=(sandZone?.42:.30)/Math.max(.85,offBonus);
         }
     }
-    const surfaceGrip=island&&island.external(car.position.x,car.position.z)?island.grip(car.position,surfGrip):customMap&&customMap.gripAt?customMap.gripAt(car.position.x,car.position.z):surfGrip;
+    const surfaceGrip=customMap?(customMap.gripAt?customMap.gripAt(car.position.x,car.position.z):surfGrip):(racingActive?surfGrip:(island&&island.external(car.position.x,car.position.z)?island.grip(car.position,surfGrip):surfGrip));
     const drvGrip=dtMode==="RWD"?.92:dtMode==="FWD"?1.04:1.0;
     const driftBias=(tune.drift||1)*(dtMode==="RWD"?1.18:dtMode==="FWD"?.84:1.0);
     const tcsFactor=tcsOn?1.0:.84;
@@ -3692,19 +3692,22 @@ function locatePlayer(){
     const ds=((car.position.x-a.x)*dx+(car.position.z-a.z)*dz)/Math.max(.01,Math.hypot(dx,dz));
     nearestS=(t*pathLength+clamp(ds,-2,2)+pathLength)%pathLength;
 }
-function cameraFloorY(x,z){if(island&&island.external(x,z))return island.floor(x,z);
+function cameraFloorY(x,z){
     if(typeof customMap!=="undefined"&&customMap){
         const gy=customMap.groundY?customMap.groundY(x,z):.08;
         const ty=customMap.terrainY?customMap.terrainY(x,z):-Infinity;
         return Math.max(gy,ty);
     }
     if(racingActive)return .08;
+    if(island&&island.external(x,z))return island.floor(x,z);
     return Math.max(terrainHeight(x,z),groundHeight(x,z));
 }
-function cameraCeilingY(x,z){if(island&&island.external(x,z))return island.ceiling(x,z);
+function cameraCeilingY(x,z){
     if(typeof customMap!=="undefined"&&customMap&&customMap.tunnelCeilingAt){
         return customMap.tunnelCeilingAt(x,z);
     }
+    if(racingActive||customMap)return Infinity;
+    if(island&&island.external(x,z))return island.ceiling(x,z);
     return Infinity;
 }
 function updateCamera(dt){
@@ -6343,7 +6346,7 @@ const garagePanel = document.createElement("div");
 garagePanel.id = "garagePanel";
 
 garagePanel.innerHTML = `
-<h2>APEX GARAGE</h2>
+<h2>AURELION GARAGE</h2>
 
 <div class="eyebrow">VEHICLE PAINT</div>
 
@@ -9263,7 +9266,7 @@ function repairAndResetCar(){
     suspensionHeave=suspensionHeaveVel=landingCamDip=smoothAccelFwd=smoothAccelLat=0;
     velocity.set(0,0,0);verticalVelocity=0;grounded=true;airTime=0;burstLeft=0;
     // Keep the player's current facing direction (heading) unchanged on repair!
-    if(island&&island.external(car.position.x,car.position.z)){if(island.near(car.position.x,car.position.z).d>10)island.recover();else car.position.y=groundHeight(car.position.x,car.position.z)}else if(customMap){
+    if(customMap){
         if(customMap.dist(car.position.x,car.position.z)>customMap.halfW+1){
             const inf=customMap.info(car.position.x,car.position.z);
             const [cx,,cz]=customMap.frames[inf.i];
@@ -9279,7 +9282,7 @@ function repairAndResetCar(){
         }else{
             car.position.y=groundHeight(car.position.x,car.position.z);
         }
-    }else{
+    }else if(island&&island.external(car.position.x,car.position.z)){if(island.near(car.position.x,car.position.z).d>10)island.recover();else car.position.y=groundHeight(car.position.x,car.position.z)}else{
         const near=nearestRoad(car.position.x,car.position.z);
         if(near.distance>10.5&&near.segment){
             const [x,z]=near.segment.frames[near.segment.i];
@@ -17160,7 +17163,7 @@ function load(r,force=false){
  if(r.cm)return;
  const t=performance.now();
  let cm;
- if(r.gp)cm={group:racingWorld};
+ if(r.gp){if(racingActive)return;cm={group:racingWorld}}
  else{
  if(!r.builder)r.builder=assets.stages(r.mode);
  let part;
@@ -17406,7 +17409,10 @@ function pin(cx,cy){
  const a=places.find(a=>a.label&&Math.abs(cx-a.label[0])<Math.min(101,8+a.name.length*4.5)&&Math.abs(cy-a.label[1])<16);
  const {s,x,z}=view();navigate(a?a.p:{x:(cx-x)/s,z:(cy-z)/s});chartDraw()
 }
+const _islBaseDrawMap=drawMap,_islBaseOpenChart=openChart;
 drawMap=function(){
+ if(racingActive){drawRacingMinimap();return}
+ if(customMap){_islBaseDrawMap();return}
  const c=ctx,d=.42;c.clearRect(0,0,420,420);c.save();c.translate(210,210);c.rotate(Math.PI+heading);
  c.scale(d,d);c.translate(-car.position.x,-car.position.z);
  drawRoads(c,d,true);
@@ -17416,6 +17422,7 @@ drawMap=function(){
 function mapUI(){
  _mapWorldView=true;
  $('worldMapToggleBtn').style.display='none';$('mapFilterBar').style.display='none';
+ if($('chartLegend'))$('chartLegend').style.display='flex';
  document.querySelector('#chartHead h2').textContent='APEX Island';
  document.querySelector('#chartHead small').textContent='5 REGIONS  /  12 DESTINATIONS';
  $('chartTip').textContent='Select a road or place to plot GPS. Drag to pan, scroll to zoom. Press M to drive.';
@@ -17426,6 +17433,8 @@ places.forEach(a=>pick.add(new Option(a.name,a.id)));
 pick.onchange=()=>{if(pick.value!==''&&life.cancelGPS()){navigate(places[+pick.value].p);pick.value='';chartDraw()}};
 $('p7MapClearGps').onclick=()=>{if(!life.cancelGPS())return;_gpsTarget=null;advanceGPS();chartDraw()};
 openChart=function(){
+ if(racingActive){openRacingChart();return}
+ if(customMap){_islBaseOpenChart();return}
  if(chart.open||garageOpen)return;
  mapResume=playing;playing=false;updateAudio(0,false);for(const k in keys)keys[k]=false;
  _mapZoom=1;_mapPanX=0;_mapPanY=0;mapUI();chartDraw();chart.showModal()
@@ -19096,11 +19105,18 @@ return {tick,step,rivals,camera:specialCamera,hideExtras,challenge,drift(n){if(r
 const original=startEvent;
 let first=true;
 startEvent=function(mode){
+ if(mode==='Racing'){
+  life.reset();life.hideExtras();job=null;save();
+  racingWorld.position.set(0,0,0);racingWorld.scale.set(1,1,1);
+  if(typeof rGround!=="undefined"&&rGround)rGround.visible=true;
+  if([...modeSelector.options].some(o=>o.value==='Racing'))modeSelector.value='Racing';
+  original('Racing');return;
+ }
  const r=byName.get(mode),target=r?.place||(mode==='Airport'?air:mode==='Modern City'||mode==='Dubai City'?city:null);
  if(target)mode='Free Roam';
  life.reset();job=null;
  if(mode!=='Free Roam'){save();original(mode);return}
- modeSelector.value=mode;
+ if([...modeSelector.options].some(o=>o.value===mode))modeSelector.value=mode;
  if(activeMode!=='Free Roam'||first){
  original(mode);first=false;
  let q;try{q=JSON.parse(localStorage.getItem(savedKey))}catch{}
@@ -19112,14 +19128,13 @@ startEvent=function(mode){
  }
  if(target)navigate(target.p);
 };
-modeSelector.replaceChildren();
-for(const m of ['Free Roam','Adventure','Circuit','Time Trial','Drift','Stunt',endless,sprint,summit.name,valley.name])modeSelector.add(new Option(m.toUpperCase(),m));
-modeSelector.value='Free Roam';
+modeSelector.replaceChildren(new Option('ADVENTURE','Adventure'),new Option('RACING','Racing'));
+modeSelector.value='Adventure';
 addEventListener('pagehide',save);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
 const baseDrive=drive;
 drive=function(dt){
- if(!life.step(dt))baseDrive(dt);if(!playing||photoOpen&&photoFrozen)return;
+ if(!life.step(dt))baseDrive(dt);if(!playing||racingActive||customMap||(photoOpen&&photoFrozen))return;
  const p=car.position;if(reflectionTarget)scene.environment=reflectionTarget.texture;
  if(external(p.x,p.z)){
  const a=zone(p.x,p.z),fade=smooth(0,260,Math.max(Math.abs(p.x)-790, -850-p.z,p.z-1240));
