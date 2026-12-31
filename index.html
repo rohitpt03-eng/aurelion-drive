@@ -19128,8 +19128,45 @@ startEvent=function(mode){
  }
  if(target)navigate(target.p);
 };
-modeSelector.replaceChildren(new Option('ADVENTURE','Adventure'),new Option('RACING','Racing'));
+const homeModes=['Adventure','Racing','Free Roam','Circuit','Time Trial','Drift','Stunt',endless,sprint,summit.name,valley.name];
+const seenModes=new Set();
+modeSelector.replaceChildren();
+for(const m of homeModes){
+ if(!m||seenModes.has(m))continue;
+ seenModes.add(m);
+ modeSelector.add(new Option(m.toUpperCase(),m));
+}
+let showAllModes=false;
+try{showAllModes=localStorage.getItem('aurelion.showAllModes')==='1'}catch{}
+let modeToggleBtn=null;
+function syncModeVisibility(){
+ for(const o of modeSelector.options){
+  const keep=o.value==='Adventure'||o.value==='Racing';
+  const hide=!showAllModes&&!keep;
+  o.hidden=hide;o.disabled=hide;o.style.display=hide?'none':'';
+ }
+ if(!showAllModes&&modeSelector.value!=='Adventure'&&modeSelector.value!=='Racing'){
+  modeSelector.value='Adventure';
+  if(typeof refreshPlayLabel==='function')refreshPlayLabel();
+ }
+ if(modeToggleBtn)modeToggleBtn.textContent=showAllModes?`SHOWN (${modeSelector.options.length})`:'HIDDEN (2 SHOWN)';
+}
 modeSelector.value='Adventure';
+syncModeVisibility();
+{
+ const st=document.getElementById('panelSettings');
+ if(st&&!document.getElementById('showAllModesBtn')){
+  const row=document.createElement('div');row.className='garageLine';row.style.marginTop='10px';
+  const lbl=document.createElement('small');lbl.textContent='Other modes in Home dropdown';
+  modeToggleBtn=document.createElement('button');modeToggleBtn.id='showAllModesBtn';modeToggleBtn.type='button';
+  modeToggleBtn.onclick=()=>{
+   showAllModes=!showAllModes;
+   try{localStorage.setItem('aurelion.showAllModes',showAllModes?'1':'0')}catch{}
+   syncModeVisibility();
+  };
+  row.append(lbl,modeToggleBtn);st.append(row);syncModeVisibility();
+ }
+}
 addEventListener('pagehide',save);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
 const baseDrive=drive;
