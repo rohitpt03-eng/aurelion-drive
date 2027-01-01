@@ -8631,8 +8631,9 @@ function indicators(parent,width,length,height){
 const blinkers=indicators(chassis,.893,2.394,.533);
 for(const [i,r] of traffic.entries()){
     r.home=r.lane;r.sign=0;r.passDelay=0;
-    const j=models.findIndex(m=>m.name===r.model.name),shape=fleetProfiles[j];
-    r.signals=indicators(r.model.children[0],.69,shape[0]/2+.077,shape[2]-.217)
+    const j=models.findIndex(m=>m.name===r.model.name);
+    const shape=j>=0?fleetProfiles[j]:[(r.model.userData?.halfL||2.5)*2,r.model.userData?.halfW||1.3,1.25];
+    r.signals=indicators(r.model.children[0],j>=0?.69:shape[1]*.8,shape[0]/2+.077,j>=0?shape[2]-.217:.95)
 }
 function signal(side){signalTime=signalSide===side&&signalTime?0:5;signalSide=side}
 scuffs=new THREE.Group();chassis.add(scuffs);
