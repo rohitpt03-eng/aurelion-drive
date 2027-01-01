@@ -1,0 +1,102 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'index.html'
+      - 'android/**'
+      - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Ensure Android SDK 34 installed
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          SDKMGR=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager 2>/dev/null | head -n 1)
+          if [ -n "$SDKMGR" ]; then
+            yes | "$SDKMGR" --licenses >/dev/null || true
+            if [ ! -d "$SDK_DIR/platforms/android-34" ] || [ ! -d "$SDK_DIR/build-tools/34.0.0" ]; then
+              "$SDKMGR" "platforms;android-34" "build-tools;34.0.0"
+            fi
+          fi
+          ls -la "$SDK_DIR/platforms" "$SDK_DIR/build-tools"
+
+      - name: Bundle offline game asset
+        run: |
+          mkdir -p android/app/src/main/assets
+          cp index.html android/app/src/main/assets/index.html
+          ls -lh android/app/src/main/assets/index.html
+
+      - name: Generate signing keystore
+        run: |
+          keytool -genkeypair -v \
+            -keystore "$RUNNER_TEMP/aurelion-release.jks" \
+            -alias aurelion \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "aurelion2027" \
+            -keypass "aurelion2027" \
+            -dname "CN=Aurelion Drive, OU=Games, O=Rohit, L=IN, S=IN, C=IN"
+
+      - name: Build signed release APK
+        working-directory: android
+        env:
+          AURELION_KEYSTORE: ${{ runner.temp }}/aurelion-release.jks
+          AURELION_STORE_PASS: aurelion2027
+          AURELION_KEY_ALIAS: aurelion
+          AURELION_KEY_PASS: aurelion2027
+        run: |
+          gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Verify APK signature and copy artifact
+        run: |
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK"
+          cp "$APK" AurelionDrive.apk
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          "$BUILD_TOOLS/apksigner" verify --verbose AurelionDrive.apk
+          ls -lh AurelionDrive.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AurelionDrive-APK
+          path: AurelionDrive.apk
+          if-no-files-found: error
+
+      - name: Publish APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.0"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" AurelionDrive.apk --clobber
+          else
+            gh release create "$TAG" AurelionDrive.apk \
+              --title "Aurelion Drive v1.0.0 (Android APK)" \
+              --notes "Offline playable Android APK for Aurelion Drive. Download AurelionDrive.apk on your Android phone, open it, and allow 'Install unknown apps' if prompted. Web version remains live at https://rohitpt03-eng.github.io/aurelion-drive/" \
+              --latest
+          fi
